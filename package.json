@@ -12,7 +12,8 @@
     "seed:purge": "tsx scripts/seed-purge.ts",
     "test:rls": "tsx scripts/rls-live-check.ts",
     "gen:secrets": "tsx scripts/gen-secrets.ts",
-    "admin:hash": "tsx scripts/admin-hash.ts"
+    "admin:hash": "tsx scripts/admin-hash.ts",
+    "test:e2e": "tsx scripts/e2e-chat-check.ts"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",

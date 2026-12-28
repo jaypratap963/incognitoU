@@ -32,17 +32,23 @@ export async function findMember(admin: SupabaseClient, emailHash: string): Prom
   return (data as MemberRow | null) ?? null;
 }
 
+async function ensureAuthUser(admin: SupabaseClient, email: string): Promise<{ id: string; isNew: boolean }> {
+  const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+  if (!error && data.user) return { id: data.user.id, isNew: true };
+  if (error?.code !== 'email_exists') throw new Error(`createUser failed: ${error?.message}`);
+
+  // For an existing address, generateLink returns that user (no email is sent).
+  const link = await admin.auth.admin.generateLink({ type: 'magiclink', email });
+  if (link.error || !link.data.user) throw new Error(`auth user lookup failed: ${link.error?.message}`);
+  return { id: link.data.user.id, isNew: false };
+}
+
 /** Creates auth user + users row. Safe against concurrent sign-ups (unique email_hash). */
 export async function createMember(
   admin: SupabaseClient,
   p: { emailHash: string; domain: string; seed?: SeedProfile },
 ): Promise<string> {
-  const { data: created, error } = await admin.auth.admin.createUser({
-    email: syntheticEmail('u', p.emailHash, p.domain),
-    email_confirm: true,
-  });
-  if (error || !created.user) throw new Error(`createUser failed: ${error?.message}`);
-  const id = created.user.id;
+  const { id, isNew } = await ensureAuthUser(admin, syntheticEmail('u', p.emailHash, p.domain));
 
   const now = new Date().toISOString();
   const { error: insErr } = await admin.from('users').insert({
@@ -54,11 +60,12 @@ export async function createMember(
     ...(p.seed ? { gender: p.seed.gender, intent: p.seed.intent, interests: p.seed.interests, onboarded_at: now } : {}),
   });
   if (insErr) {
-    await admin.auth.admin.deleteUser(id); // don't leave orphans
     if (insErr.code === '23505') {
+      // Another request inserted the row first, so don't delete its auth user.
       const existing = await findMember(admin, p.emailHash);
       if (existing) return existing.id;
     }
+    if (isNew) await admin.auth.admin.deleteUser(id);
     throw new Error(`users insert failed: ${insErr.message}`);
   }
   return id;
@@ -71,21 +78,17 @@ export async function findAdminId(admin: SupabaseClient, emailHash: string): Pro
 }
 
 export async function createAdmin(admin: SupabaseClient, p: { emailHash: string; domain: string }): Promise<string> {
-  const { data: created, error } = await admin.auth.admin.createUser({
-    email: syntheticEmail('a', p.emailHash, p.domain),
-    email_confirm: true,
-  });
-  if (error || !created.user) throw new Error(`createUser failed: ${error?.message}`);
-  const id = created.user.id;
+  const { id, isNew } = await ensureAuthUser(admin, syntheticEmail('a', p.emailHash, p.domain));
   const { error: insErr } = await admin.from('admins').insert({ user_id: id, email_hash: p.emailHash });
   if (insErr) {
-    await admin.auth.admin.deleteUser(id);
     if (insErr.code === '23505') {
       const existing = await findAdminId(admin, p.emailHash);
       if (existing) return existing;
     }
+    if (isNew) await admin.auth.admin.deleteUser(id);
     throw new Error(`admins insert failed: ${insErr.message}`);
   }
+  return id;
   return id;
 }
 

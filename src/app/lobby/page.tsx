@@ -1,8 +1,8 @@
 import { redirect } from 'next/navigation';
 import { Logo } from '@/components/Logo';
 import { createClient } from '@/lib/supabase/server';
-import { currentOrNextSession, formatIst } from '@/lib/domain/nextSession';
-import { INTERESTS, INTENTS } from '@/lib/domain/interests';
+import Link from 'next/link';
+import { LobbyClient } from '@/components/LobbyClient';
 
 export const metadata = { title: 'Lobby' };
 
@@ -26,16 +26,15 @@ export default async function LobbyPage() {
   }
   if (!me.onboarded_at) redirect('/onboarding');
 
-  const session = currentOrNextSession(new Date());
-  const intent = INTENTS.find((i) => i.id === me.intent)?.label ?? '';
-  const interests = (me.interests as string[]).map((id) => INTERESTS.find((i) => i.id === id)?.label ?? id);
-
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-6 px-5 pb-16 pt-[max(2rem,env(safe-area-inset-top))]">
       <header className="flex items-center gap-3">
         <Logo size={40} />
         <span className="text-xl font-black">incognitoU</span>
-        <span className="ml-auto"><SignOut small /></span>
+        <span className="ml-auto flex items-center gap-2">
+          <Link href="/profile" className="rounded-full bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/20">Profile</Link>
+          <SignOut small />
+        </span>
       </header>
 
       <div>
@@ -43,20 +42,7 @@ export default async function LobbyPage() {
         <h1 className="text-5xl font-black leading-none tracking-tight">{me.alias as string}</h1>
       </div>
 
-      <section className="panel space-y-3">
-        <h2 className="text-xl font-extrabold">{session.live ? 'Tonight’s session is live' : 'Next session'}</h2>
-        <p className="text-lg font-bold text-iu-800">
-          {session.live ? `Ends ${formatIst(session.end)} IST` : `${formatIst(session.start)} IST`}
-        </p>
-        <button className="btn-primary w-full" disabled>I’m in tonight</button>
-        <p className="text-sm text-iu-800/80">Check-in and matching open in the next build. Your account is ready.</p>
-      </section>
-
-      <section className="rounded-[2rem] bg-white/10 p-6">
-        <h2 className="text-lg font-extrabold">Your picks</h2>
-        <p className="mt-1 font-semibold">{intent}</p>
-        {interests.length > 0 && <p className="mt-1 text-white/85">{interests.join(', ')}</p>}
-      </section>
+      <LobbyClient />
     </main>
   );
 }

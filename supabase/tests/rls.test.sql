@@ -26,7 +26,7 @@ declare
   ids text[] := array[
     'aaaaaaaa-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000002',
     'cccccccc-0000-0000-0000-000000000003','dddddddd-0000-0000-0000-000000000004'];
-  forbidden_tables text[] := array['admins','otp_challenges','rate_limits','session_checkins','matches',
+  forbidden_tables text[] := array['admins','otp_challenges','rate_limits','round_state','session_checkins','matches',
     'messages','blocks','reports','strikes','audit_log'];
   t text;
   col text;

@@ -1,4 +1,4 @@
-# incognitoU: Stage 1 (skeleton)
+# incognitoU: Stage 1 (skeleton) + Stage 2 (chat core)
 
 Mobile-first PWA for anonymous 1-to-1 chats between verified college students.
 **Stage 1 delivers:** project setup, env config, email-code sign-up on an allowed domain (only an HMAC hash of the email is stored), 18+ checkbox, random alias ("Quiet Panda"), DB migrations with RLS, fake seed users, RLS tests, a bare MFA-protected admin page, and the brand theme (logo, icons, two brand images).
@@ -6,7 +6,88 @@ Chat, queue, matching and safety tools come in Stages 2-4.
 
 Everything below is free: Supabase Free, Vercel Hobby, Resend/Brevo free tiers.
 
+
 ---
+
+# Stage 2: chat core (what's new)
+
+Sessions, check-in, the girls-first queue and quota, matching rounds, realtime 1-to-1 chat, 24-hour expiry and mutual reveal.
+
+## A. Upgrade your Stage 1 deployment
+1. **Copy the new files over your repo** (everything in this zip; keep your own `.env.local`). Commit and push.
+2. **Database:** Supabase -> SQL Editor. Run these two files **in order** (do NOT re-run `all_in_one.sql`, it is only for brand-new projects):
+   - `supabase/migrations/0004_stage2.sql`
+   - `supabase/migrations/0005_realtime_auth.sql`
+3. **Prove it:** run `supabase/tests/stage2.test.sql` (must end with `ALL STAGE 2 DB TESTS PASSED`) and re-run `supabase/tests/rls.test.sql` (`ALL RLS TESTS PASSED`). Both roll back, nothing is left behind.
+4. **Realtime:** Supabase -> Project Settings -> Realtime (or *Realtime -> Settings*): turn **Allow public access OFF**, so only authorised private channels work. Chat still works if Realtime is unavailable (it falls back to polling every 4 seconds).
+5. **Env vars** (`.env.local` and Vercel -> Settings -> Environment Variables):
+   - `MESSAGE_ENC_KEY` **required now** (from `npm run gen:secrets` in Stage 1; keep a backup, losing it makes stored messages unreadable).
+   - Optional: `ROUND_SECONDS` (default 60), `REVEAL_WINDOW_SECONDS` (default 120), `CRON_SECRET`.
+6. Redeploy on Vercel.
+
+## B. Try it end to end (two people, two browsers)
+You need two real logins on an allowed email domain: use a normal window and a private/incognito window (or two devices). Pick **Girl** for one account and **Boy** for the other when onboarding. Best done on a separate staging project, since gender is self-declared.
+1. Sign in as an admin (`/admin/login`, then MFA). On `/admin`, **Open session** (e.g. 60 minutes). This is also how you run test evenings outside Tue/Thu/Sat 8-10 pm IST.
+2. Girl account: lobby -> **I'm in tonight**. Boy account: **I'm in tonight**.
+   - Boy checks in first: he waits in the queue (`#1`). When the girl checks in he is admitted right away.
+3. Wait for the next round (up to `ROUND_SECONDS`) or press **Run matching round now** in admin. Both screens jump to the chat.
+4. Chat. Try **Keep going** on both sides (chat extends to 72 hours), **Reveal** on both within 2 minutes (the profile card appears), then **More -> Skip**.
+
+Automated version of the same flow against your real project (uses the seeded fake users, creates and removes its own temporary session, refuses to run in production):
+```bash
+npm run seed         # once
+npm run test:e2e     # check-in -> admission -> round -> encrypted chat -> keep -> reveal -> skip
+npm test             # 40 unit tests incl. the scripted-evening ratio simulation
+```
+
+## C. How the rules work
+
+**Check-in.** Opens 3 hours before a session and lasts until it ends. Girls and non-binary users are admitted immediately. Boys join a visible queue ("You're #14, next opening in about 10 min"). You can't check in while you have an active chat.
+
+**Girls-first quota.** `boys admitted <= ceil(girls checked in x ratio)` (ratio 1.2 by default). It is enforced twice: by the pure function `computeAdmissions` (unit tested) and again inside the database function `apply_round`, so concurrent requests can never exceed it. If girls leave, nobody already admitted is removed, but no new boys are admitted until the count is back under the cap. Non-binary users don't count in the ratio.
+
+**Boys' queue order.** `minutes waited + (reputation - 50) / 5 - 10 x sessions attended in the last 7 days (max 3)`. A boy skipped 3 times in a row gets a soft tip and goes after the next boy in the next round.
+
+**Matching rounds (every ~60 s).** Idle admitted girls are paired with idle admitted boys, preferring shared interests and the same intent, never blocked pairs or someone you matched with in the last 14 days. Non-binary users match each other first. Girls and non-binary users who stay unmatched for 3 rounds are paused ("No one's free right now, keep looking?"). Anyone who stops polling for 3 minutes is removed from the session. Rounds run **lazily** whenever someone has the lobby open (no cron needed), and at most once per `ROUND_SECONDS` no matter how many people are online. Optional external trigger: set `CRON_SECRET` and call `GET /api/cron/match` with header `Authorization: Bearer <secret>`.
+
+**Chat.** One active chat per person (also enforced by a database trigger). Messages are AES-256-GCM encrypted by the server before they are stored (key: `MESSAGE_ENC_KEY`), 500 characters max, rate limited. Delivery is a private Realtime channel plus a polling fallback.
+
+**24 hours.** Every chat expires 24 h after it starts unless **both** tap **Keep going**, which extends it to 72 h from the start (matching the 72 h message purge).
+
+**Leaving.** *Skip* ends the chat and puts you straight back in the pool. *Leave* ends it and takes you out of the session. *Block* skips and adds the person to your block list for good. The other person just sees "This chat has ended" or "They've left the chat", with a button for a new match, and no penalty. No reasons are asked or shown.
+
+**Reveal.** Both people must tap **Reveal** within `REVEAL_WINDOW_SECONDS` of each other. Only then do they see each other's optional first name, about line, intent and interests (set on `/profile`). Gender and email are never shown.
+
+## D. What changed in the code
+| Area | Files |
+|---|---|
+| Pure, unit-tested logic | `src/lib/domain/quota.ts`, `matching.ts`, `rounds.ts`, `reveal.ts` |
+| Round / check-in service | `src/lib/session/*` |
+| Chat service + encryption | `src/lib/chat/service.ts`, `src/lib/crypto/messageCipher.ts` |
+| API | `src/app/api/session/*`, `api/chat/[matchId]/*`, `api/profile`, `api/cron/match`, `api/admin/sessions` |
+| UI | `LobbyClient`, `ChatClient`, `ProfileForm`, `/chat/[matchId]`, `/profile`, admin session panel |
+| Database | `0004_stage2.sql` (state, atomic round/chat functions), `0005_realtime_auth.sql` (who may listen) |
+| Tests | `tests/quota|matching|sim|reveal.test.ts`, `supabase/tests/stage2.test.sql`, `scripts/e2e-chat-check.ts` |
+
+## E. Privacy behaviour added in Stage 2 (compare with your public page)
+- Messages are encrypted at rest with a key from env and are never selectable by clients (no grants, no policies; the API returns only decrypted text for your own chats). **This is not end-to-end encryption**: the server decrypts, and the plaintext passes through Vercel and Supabase Realtime in transit. Don't claim E2E.
+- New stored fields: optional `first_name` and `about`, readable by nobody except the owner's own profile page and, after a mutual reveal, the chat partner. They are server-only columns.
+- Chat views never include user ids, gender or email.
+- **Not yet in place (Stage 3), so don't launch publicly before it ships:** the text-only filters (links, phone numbers, @handles, abuse words), reports with 30-message snapshots, strikes, and the **72-hour purge job**. `messages.purge_after` is already set on every message, but nothing deletes them yet.
+- Block exists now; Report arrives in Stage 3.
+
+## F. Known limits
+- Gender is self-declared, so the quota can be gamed until you decide how to verify girls.
+- Free-tier polling cost: each open lobby polls every 5-8 s and each chat every 4-20 s. Fine for hundreds of users; watch Vercel function limits if you grow.
+- Sessions are created automatically for Tue/Thu/Sat 8-10 pm IST. Use the admin button for extra or test sessions.
+- Matching quality is greedy (boys by queue priority pick the best-scoring girl), which is simple and fair enough for now.
+
+## Next
+Stage 3 (safety): text-only filters, report with snapshot, strikes ladder, admin review queue, audit log for reviewer access and the 72 h purge job.
+
+---
+
+# Stage 1 setup (still needed for a fresh project)
 
 ## 0. What is where (backend vs frontend)
 
@@ -126,5 +207,4 @@ Limits change, so check each pricing page. Note the provider keeps delivery logs
 - Known gap: gender is self-declared, so the girls-first quota can be gamed. `verified_girl` exists but has no verification method yet.
 - Chat encryption and the 72-hour purge arrive in Stages 2-3. Encryption at rest is not end-to-end: don't claim E2E.
 
-## Next
-Stage 2 (sessions, check-in, girls-first queue and quota as tested pure functions, matching rounds, realtime chat, 24h expiry, mutual reveal) is next. Matching rounds will run from Supabase `pg_cron` (Vercel Hobby cron is daily only).
+

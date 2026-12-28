@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseMessageKey } from '@/lib/crypto/messageCipher';
 
 const csv = (s: string) =>
   s.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
@@ -24,6 +25,9 @@ const serverSchema = z
     EMAIL_FROM_NAME: z.string().default('incognitoU'),
     RESEND_API_KEY: z.string().optional(),
     BREVO_API_KEY: z.string().optional(),
+    ROUND_SECONDS: z.coerce.number().int().min(5).max(300).default(60),
+    REVEAL_WINDOW_SECONDS: z.coerce.number().int().min(10).max(900).default(120),
+    CRON_SECRET: z.string().min(16).optional(),
   })
   .superRefine((v, ctx) => {
     if (v.APP_ENV === 'production' && v.EMAIL_DRIVER === 'console') {
@@ -48,6 +52,7 @@ const publicSchema = z.object({
 });
 
 let cached: ServerEnv | undefined;
+let cachedKey: Buffer | undefined;
 
 /** Parses server-only env lazily so `next build` works without secrets. */
 export function serverEnv(): ServerEnv {
@@ -69,4 +74,11 @@ export function publicEnv() {
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   });
+}
+
+/** 32-byte AES key for chat messages. Throws a clear error if missing or malformed. */
+export function messageKey(): Buffer {
+  if (cachedKey) return cachedKey;
+  cachedKey = parseMessageKey(serverEnv().MESSAGE_ENC_KEY);
+  return cachedKey;
 }

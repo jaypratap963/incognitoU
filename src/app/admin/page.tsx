@@ -1,5 +1,8 @@
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { AdminSessionTools } from '@/components/AdminSessionTools';
+import { getCheckinSession } from '@/lib/session/sessions';
+import { boysAdmittedMax } from '@/lib/domain/quota';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +29,24 @@ export default async function AdminHome() {
   ]);
   const { data: audit } = await db.from('audit_log').select('id,actor,action,target,created_at').order('id', { ascending: false }).limit(15);
 
+  const session = await getCheckinSession(db);
+  let live: { girls: number; boysAdmitted: number; boysWaiting: number; others: number; max: number; chats: number } | null = null;
+  if (session) {
+    const { data: rows } = await db.from('session_checkins').select('state,users(gender)').eq('session_id', session.id).neq('state', 'left');
+    const g = (r: { users: unknown }) => (r.users as { gender: string } | null)?.gender;
+    const list = (rows ?? []) as { state: string; users: unknown }[];
+    const girls = list.filter((r) => g(r) === 'f').length;
+    const { count: chats } = await db.from('matches').select('*', { count: 'exact', head: true }).in('state', ['open', 'extended']).gt('expires_at', new Date().toISOString());
+    live = {
+      girls,
+      boysAdmitted: list.filter((r) => g(r) === 'm' && (r.state === 'admitted' || r.state === 'in_chat')).length,
+      boysWaiting: list.filter((r) => g(r) === 'm' && r.state === 'waiting').length,
+      others: list.filter((r) => g(r) === 'other').length,
+      max: boysAdmittedMax(girls, Number(session.boy_quota_ratio)),
+      chats: chats ?? 0,
+    };
+  }
+
   const stats: [string, number][] = [['Members', users], ['Onboarded', onboarded], ['Suspended', suspended], ['Banned', banned]];
 
   return (
@@ -50,6 +71,25 @@ export default async function AdminHome() {
         ))}
       </section>
 
+      <section className="panel space-y-4">
+        <h2 className="text-xl font-extrabold">Session</h2>
+        {session && live ? (
+          <>
+            <p className="font-bold text-iu-800">
+              {new Date(session.starts_at).toISOString().slice(0, 16).replace('T', ' ')} UTC, ratio cap {Number(session.boy_quota_ratio)}
+            </p>
+            <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-3">
+              {([['Girls checked in', live.girls], ['Boys admitted', `${live.boysAdmitted} / ${live.max} max`], ['Boys waiting', live.boysWaiting],
+                 ['Non-binary', live.others], ['Active chats', live.chats],
+                 ['Live ratio (boys:girls)', live.girls ? (live.boysAdmitted / live.girls).toFixed(2) : 'n/a']] as [string, string | number][]).map(([k, v]) => (
+                <div key={k} className="rounded-2xl bg-iu-50 p-3"><dt className="font-bold text-iu-800/70">{k}</dt><dd className="text-2xl font-black">{v}</dd></div>
+              ))}
+            </dl>
+          </>
+        ) : <p className="font-semibold text-iu-800">No session open for check-in right now.</p>}
+        <AdminSessionTools />
+      </section>
+
       <section className="panel">
         <h2 className="text-xl font-extrabold">Audit log (latest 15)</h2>
         <div className="mt-3 overflow-x-auto">
@@ -68,7 +108,7 @@ export default async function AdminHome() {
         </div>
       </section>
 
-      <p className="text-sm text-white/70">Stage 1 admin: counts and audit log only. Reports queue, strikes, ratio and appeals arrive in later stages.</p>
+      <p className="text-sm text-white/70">Reports queue, strikes, ratio auto-pause and appeals arrive in Stage 3.</p>
     </div>
   );
 }
