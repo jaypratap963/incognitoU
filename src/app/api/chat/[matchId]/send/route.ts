@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { currentMember } from '@/lib/auth/requireMember';
+import { after } from 'next/server';
 import { getMatchForMember, sendMessage } from '@/lib/chat/service';
+import { notifyNewMessage } from '@/lib/push/notify';
 import { fail, ok } from '@/lib/http/request';
 import { handle } from '@/lib/http/handler';
 
@@ -21,6 +23,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ matchId: strin
     const admin = createAdminClient();
     const mm = await getMatchForMember(admin, matchId, member.userId);
     const message = await sendMessage(admin, mm, member.userId, parsed.data.body);
+    after(() => notifyNewMessage(createAdminClient(), mm.m.id, mm.m.session_id, mm.otherId));
     return ok({ message });
   });
 }

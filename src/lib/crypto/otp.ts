@@ -1,7 +1,7 @@
 import { randomInt, timingSafeEqual } from 'node:crypto';
 import { hmacHex } from './emailHash';
 
-export type OtpPurpose = 'user' | 'admin';
+export type OtpPurpose = 'user' | 'admin' | 'reset';
 
 export function generateCode(): string {
   return randomInt(0, 1_000_000).toString().padStart(6, '0');

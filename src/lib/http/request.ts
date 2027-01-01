@@ -11,8 +11,10 @@ export function ipHash(headers: Headers, pepper: string): string {
   return hashIp(clientIp(headers), pepper);
 }
 
-/** Blocks cross-site POSTs. Browsers always send Origin on cross-origin POST. */
+/** Blocks cross-site POSTs. Prefers Sec-Fetch-Site (browsers send it on every request), falls back to Origin. */
 export function sameOrigin(req: Request): boolean {
+  const site = req.headers.get('sec-fetch-site');
+  if (site) return site === 'same-origin' || site === 'none';
   const origin = req.headers.get('origin');
   if (!origin) return true; // non-browser clients (curl, scripts)
   try {

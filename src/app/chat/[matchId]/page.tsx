@@ -7,7 +7,7 @@ export const metadata = { title: 'Chat' };
 export default async function ChatPage({ params }: { params: Promise<{ matchId: string }> }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect('/sign-in');
+  if (!user) redirect('/login');
   const { matchId } = await params;
   return <ChatClient matchId={matchId} />;
 }

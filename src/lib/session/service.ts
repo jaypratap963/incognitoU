@@ -4,11 +4,13 @@ import { computeAdmissions, estimateWaitMinutes } from '@/lib/domain/quota';
 import { planRound, type RoundCheckin, type RoundInput } from '@/lib/domain/rounds';
 import { SOFT_PROMPT_STREAK, MAX_IDLE_ROUNDS } from '@/lib/domain/matching';
 import { isLive, type SessionRow } from './sessions';
+import { notifyAdmitted, notifyMatched } from '@/lib/push/notify';
 
 interface SnapshotCheckin {
   user_id: string; state: RoundCheckin['state']; gender: RoundCheckin['gender']; interests: string[];
   intent: RoundCheckin['intent']; reputation: number; checked_in_at: string; last_seen_at: string;
   idle_rounds: number; skipped_streak: number; recent_sessions: number; has_active_match: boolean;
+  trusted_only: boolean; boost_minutes: number;
 }
 interface Snapshot {
   session: SessionRow; now: string; checkins: SnapshotCheckin[]; blocks: [string, string][]; history: [string, string][];
@@ -31,12 +33,15 @@ export function toRoundInput(s: Snapshot, now: Date): RoundInput {
       userId: c.user_id, state: c.state, gender: c.gender, interests: c.interests ?? [], intent: c.intent,
       reputation: c.reputation, checkedInAt: Date.parse(c.checked_in_at), lastSeenAt: Date.parse(c.last_seen_at),
       idleRounds: c.idle_rounds, skippedStreak: c.skipped_streak, recentSessions: c.recent_sessions,
-      hasActiveMatch: c.has_active_match,
+      hasActiveMatch: c.has_active_match, trustedOnly: c.trusted_only, boostMinutes: c.boost_minutes,
     })),
   };
 }
 
-export interface RoundResult { expired: number; left: number; admitted: number; matched: number; girls: number; boys_admitted: number; boys_max: number }
+export interface RoundResult {
+  expired: number; left: number; admitted: number; matched: number; girls: number; boys_admitted: number; boys_max: number;
+  pairs?: [string, string][]; admitted_ids?: string[];
+}
 
 /** Plan with the pure functions, apply atomically in Postgres (which re-checks the quota). */
 export async function runRound(admin: SupabaseClient, session: SessionRow, now = new Date()): Promise<RoundResult> {
@@ -47,7 +52,10 @@ export async function runRound(admin: SupabaseClient, session: SessionRow, now =
     p_plan: { leave: plan.leave, admit: plan.admit, pairs: plan.pairs, idle_inc: plan.idleInc, priorities: plan.priorities },
   });
   if (error) throw new Error(`apply_round failed: ${error.message}`);
-  return data as RoundResult;
+  const result = data as RoundResult;
+  if (result.pairs?.length) await notifyMatched(admin, result.pairs.flat());
+  if (result.admitted_ids?.length) await notifyAdmitted(admin, result.admitted_ids);
+  return result;
 }
 
 /** Admission only (no pairing): used right after a check-in so boys get in as soon as a girl does. */
@@ -56,10 +64,12 @@ export async function runAdmission(admin: SupabaseClient, session: SessionRow, n
   const input = toRoundInput(snap, now);
   const plan = planRound({ ...input, live: false });
   if (plan.admit.length === 0) return;
-  const { error } = await admin.rpc('apply_round', {
+  const { data, error } = await admin.rpc('apply_round', {
     p_session: session.id, p_plan: { admit: plan.admit, priorities: plan.priorities },
   });
   if (error) throw new Error(`admission failed: ${error.message}`);
+  const ids = (data as RoundResult).admitted_ids;
+  if (ids?.length) await notifyAdmitted(admin, ids);
 }
 
 /** Runs a round at most once per ROUND_SECONDS across all callers (polls, cron, admin button). */
@@ -85,6 +95,8 @@ const DB_ERRORS: Record<string, [number, string, string]> = {
   active_chat: [409, 'active_chat', 'You already have an active chat. Finish or leave it first.'],
   not_checked_in: [409, 'not_checked_in', 'Check in first.'],
   not_member: [404, 'not_found', 'Chat not found.'],
+  request_unavailable: [409, 'unavailable', 'That request has expired.'],
+  other_busy: [409, 'other_busy', 'They’re in another chat right now.'],
   match_over: [409, 'match_over', 'This chat has ended.'],
 };
 
@@ -94,10 +106,10 @@ export function mapDbError(message: string): ApiError {
   return new ApiError(500, 'server', 'Something went wrong. Try again.');
 }
 
-export async function applyCheckinAction(admin: SupabaseClient, session: SessionRow, userId: string, action: CheckinAction) {
+export async function applyCheckinAction(admin: SupabaseClient, session: SessionRow, userId: string, action: CheckinAction, trusted = false) {
   if (action === 'in') {
     if (new Date(session.ends_at) <= new Date()) throw new ApiError(409, 'closed', 'This session has ended.');
-    const { error } = await admin.rpc('check_in_user', { p_user: userId, p_session: session.id });
+    const { error } = await admin.rpc('check_in_user', { p_user: userId, p_session: session.id, p_trusted: trusted });
     if (error) throw mapDbError(error.message);
     await runAdmission(admin, session); // a girl checking in can open slots for waiting boys immediately
     return;

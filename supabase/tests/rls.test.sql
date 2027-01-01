@@ -26,7 +26,7 @@ declare
   ids text[] := array[
     'aaaaaaaa-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000002',
     'cccccccc-0000-0000-0000-000000000003','dddddddd-0000-0000-0000-000000000004'];
-  forbidden_tables text[] := array['admins','otp_challenges','rate_limits','round_state','session_checkins','matches',
+  forbidden_tables text[] := array['banned_hashes','appeals','filter_terms','push_subscriptions','notification_events','referrals','reward_config','reward_cards','admins','otp_challenges','rate_limits','round_state','session_checkins','matches',
     'messages','blocks','reports','strikes','audit_log'];
   t text;
   col text;
@@ -49,7 +49,7 @@ begin
     end loop;
 
     -- 3. Sensitive columns are not selectable at all (even own row).
-    foreach col in array array['email_hash','gender','reputation','verified_girl','is_test','age_confirmed_at'] loop
+    foreach col in array array['email_hash','gender','reputation','verified_girl','is_test','age_confirmed_at','email_enc','referral_code','warning_message','badges','notif_prefs','queue_boost_minutes','trusted_credits','password_set_at','referred_by','first_name','about'] loop
       blocked := false;
       begin
         execute format('select %I from public.users', col);

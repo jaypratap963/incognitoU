@@ -5,6 +5,8 @@ import { decryptMessage, encryptMessage, fromPgBytea, toPgBytea } from '@/lib/cr
 import { revealStatus, type RevealStatus } from '@/lib/domain/reveal';
 import { allowAll } from '@/lib/ratelimit';
 import { ApiError, mapDbError } from '@/lib/session/service';
+import { screenMessage } from '@/lib/safety/service';
+import { notifyKeepRequest } from '@/lib/push/notify';
 
 export const MAX_MESSAGE_CHARS = 500;
 
@@ -76,6 +78,7 @@ export async function sendMessage(admin: SupabaseClient, mm: MemberMatch, userId
   if (!text) throw new ApiError(400, 'empty', 'Write something first.');
   if (text.length > MAX_MESSAGE_CHARS) throw new ApiError(400, 'too_long', `Keep it under ${MAX_MESSAGE_CHARS} characters.`);
   if (mm.m.state === 'ended') throw new ApiError(409, 'match_over', 'This chat has ended.');
+  await screenMessage(admin, mm.m, userId, mm.otherId, text);
 
   const ok = await allowAll([
     { key: `msg:user:${userId}`, windowSeconds: 60, max: 30 },
@@ -90,6 +93,7 @@ export async function sendMessage(admin: SupabaseClient, mm: MemberMatch, userId
     .select('created_at').single();
   if (error || !data) throw new ApiError(500, 'server', 'Could not send. Try again.');
 
+  await admin.rpc('bump_msgs', { p_match: mm.m.id, p_side: mm.side });
   const msg: ChatMessage = { id, side: mm.side, text, at: data.created_at as string };
   await broadcast(mm.m.id, 'msg', msg as unknown as Record<string, unknown>);
   return msg;
@@ -107,8 +111,10 @@ export async function runMatchAction(admin: SupabaseClient, mm: MemberMatch, use
     const { error } = await admin.rpc('end_match', { p_match: id, p_actor: userId, p_reason: 'block' });
     if (error) throw mapDbError(error.message);
   } else if (action === 'keep') {
-    const { error } = await admin.rpc('keep_going', { p_match: id, p_user: userId });
+    const { data, error } = await admin.rpc('keep_going', { p_match: id, p_user: userId });
     if (error) throw mapDbError(error.message);
+    const r = data as { state: string; newly: boolean };
+    if (r.newly && r.state === 'open') await notifyKeepRequest(admin, mm.otherId);
   } else {
     const { error } = await admin.rpc('tap_reveal', { p_match: id, p_user: userId, p_window_seconds: serverEnv().REVEAL_WINDOW_SECONDS });
     if (error) throw mapDbError(error.message);

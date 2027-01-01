@@ -9,7 +9,7 @@ import { handle } from '@/lib/http/handler';
 
 export const runtime = 'nodejs';
 
-const Body = z.object({ action: z.enum(['in', 'out', 'resume']) });
+const Body = z.object({ action: z.enum(['in', 'out', 'resume']), trusted: z.boolean().optional() });
 
 export async function POST(req: Request) {
   return handle(req, true, async () => {
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     const admin = createAdminClient();
     const session = await getCheckinSession(admin);
     if (!session) throw new ApiError(409, 'no_session', 'There’s no session open for check-in yet.');
-    await applyCheckinAction(admin, session, member.userId, parsed.data.action);
+    await applyCheckinAction(admin, session, member.userId, parsed.data.action, parsed.data.trusted === true);
     return ok();
   });
 }

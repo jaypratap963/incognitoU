@@ -6,12 +6,19 @@ const config: Config = {
     extend: {
       colors: {
         iu: {
-          50: '#f5f3ff', 100: '#ede9fe', 200: '#ddd6fe', 300: '#c4b5fd', 400: '#a78bfa',
-          500: '#8b5cf6', 600: '#7c3aed', 700: '#6d28d9', 800: '#5b21b6', 900: '#4c1d95', 950: '#2e1065',
+          50: '#f6f2ff', 100: '#ece5ff', 200: '#d9cbff', 300: '#bfa6fb', 400: '#a37df5',
+          500: '#8b57ec', 600: '#7a3ddc', 700: '#6a2fc4', 800: '#5826a1', 900: '#47227f', 950: '#2a1250',
         },
+        ink: '#17122b',
+        paper: '#faf8ff',
+        line: '#e9e3f5',
         coral: '#f43f5e',
       },
-      fontFamily: { sans: ['"Nunito Variable"', 'ui-rounded', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+      fontFamily: {
+        sans: ['"Inter Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Bricolage Grotesque Variable"', '"Inter Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+      },
+      boxShadow: { soft: '0 1px 2px rgba(23,18,43,.04), 0 8px 24px -12px rgba(70,34,127,.18)' },
     },
   },
   plugins: [],

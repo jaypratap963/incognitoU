@@ -4,12 +4,15 @@
 import './_env';
 import { createClient } from '@supabase/supabase-js';
 import { serverEnv, publicEnv } from '../src/lib/config/env';
-import { hashEmail } from '../src/lib/crypto/emailHash';
+import { hashEmail, normalizeEmail } from '../src/lib/crypto/emailHash';
 import { fromPgBytea } from '../src/lib/crypto/messageCipher';
 import { createAdminClient } from '../src/lib/supabase/admin';
 import { createMember, findMember, mintLoginTokenHash, type SeedProfile } from '../src/lib/auth/provision';
 import { openSessionNow } from '../src/lib/session/sessions';
 import { applyCheckinAction, describeCheckin, runRound } from '../src/lib/session/service';
+import { fileUserReport } from '../src/lib/safety/service';
+import { openText } from '../src/lib/crypto/vault';
+import { ApiError } from '../src/lib/session/service';
 import { buildChatView, getActiveMatchId, getMatchForMember, runMatchAction, sendMessage } from '../src/lib/chat/service';
 
 let failures = 0;
@@ -17,6 +20,8 @@ const check = (name: string, pass: boolean, detail = '') => {
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${pass ? '' : `  ${detail}`}`);
   if (!pass) failures++;
 };
+
+const fresh2 = (matchId: string, userId: string) => getMatchForMember(createAdminClient(), matchId, userId);
 
 async function main() {
   const env = serverEnv();
@@ -32,7 +37,7 @@ async function main() {
   const id: Record<string, string> = {};
   for (const [k, profile] of Object.entries(seeds)) {
     const hash = hashEmail(`test.${k}@${domain}`, env.EMAIL_PEPPER);
-    id[k] = (await findMember(admin, hash))?.id ?? (await createMember(admin, { emailHash: hash, domain: env.AUTH_SYNTHETIC_DOMAIN, seed: profile }));
+    id[k] = (await findMember(admin, hash))?.id ?? (await createMember(admin, { emailHash: hash, email: normalizeEmail(`test.${k}@${domain}`), domain: env.AUTH_SYNTHETIC_DOMAIN, password: 'Seed-Pass-12345', seed: profile }));
     await admin.from('session_checkins').delete().eq('user_id', id[k]!); // clean slate for the test users
     await admin.from('matches').delete().or(`user_a.eq.${id[k]},user_b.eq.${id[k]}`);
   }
@@ -96,7 +101,7 @@ async function main() {
     await runMatchAction(admin, await fresh('m1'), id.m1!, 'keep');
     const kept = await buildChatView(admin, await fresh('f1'), id.f1!);
     const hours = (Date.parse(kept.match.expiresAt) - Date.now()) / 3_600_000;
-    check('both taps extend the chat to 72h from start', kept.match.state === 'extended' && hours > 71 && hours <= 72, `${hours}`);
+    check('both taps extend the chat to 7 days from agreement', kept.match.state === 'extended' && hours > 167 && hours <= 168, `${hours}`);
 
     console.log('\n== skip, penalty-free exit ==');
     await runMatchAction(admin, await fresh('f1'), id.f1!, 'skip');
@@ -108,6 +113,31 @@ async function main() {
     let again = false;
     try { await sendMessage(admin, await fresh('m1'), id.m1!, 'still there?'); } catch { again = true; }
     check('cannot send into an ended chat', again);
+
+    console.log('\n== safety: filters, auto-flag, report ==');
+    await applyCheckinAction(admin, session, id.m1!, 'resume');
+    await applyCheckinAction(admin, session, id.n1!, 'in');
+    const r2 = await runRound(admin, session);
+    check('a second round matches the leftover pair (non-binary pool)', r2.matched === 1, JSON.stringify(r2));
+    const act2 = await getActiveMatchId(admin, id.n1!);
+    const mm = await getMatchForMember(admin, act2!.id, id.n1!);
+    const tryFiltered = async (text: string) => { try { await sendMessage(admin, mm, id.n1!, text); return null; } catch (e) { return e instanceof ApiError ? e : null; } };
+    check('phone number is blocked', (await tryFiltered('call me 98765 43210'))?.code === 'filtered');
+    check('link is blocked', (await tryFiltered('see www.example.com'))?.code === 'filtered');
+    check('@handle is blocked', (await tryFiltered('dm me @someone_cool'))?.code === 'filtered');
+    await sendMessage(admin, mm, id.n1!, 'hello there, how is your evening going?');
+    check('threat is blocked', (await tryFiltered('I will leak your photos'))?.code === 'filtered');
+    const { data: auto } = await admin.from('reports').select('id,severity,source,snapshot_enc').eq('match_id', act2!.id).eq('source', 'auto');
+    check('threat created one high-severity auto report', auto?.length === 1 && auto[0]!.severity === 'high');
+    const snap = JSON.parse(openText('snapshot', auto![0]!.id as string, auto![0]!.snapshot_enc as string)) as { text: string; blocked?: boolean }[];
+    check('its snapshot is encrypted and includes the blocked message', snap.some((l) => l.blocked && l.text.includes('leak')) && !JSON.stringify(auto![0]).includes('leak'));
+    const rep = await fileUserReport(admin, (await fresh2(act2!.id, id.n1!)).m, id.n1!, id.m1!, 'harassment', 'test');
+    const { data: after2 } = await admin.from('matches').select('state,end_reason').eq('id', act2!.id).single();
+    check('report ends the chat immediately', after2?.state === 'ended' && after2?.end_reason === 'report', JSON.stringify(after2));
+    const { data: blk } = await admin.from('blocks').select('blocker').eq('blocker', id.n1!).eq('blocked', id.m1!);
+    check('reporter now blocks the reported person', blk?.length === 1);
+    const { data: rr } = await admin.from('reports').select('snapshot_enc').eq('id', rep.id!).single();
+    check('user report snapshot has the last messages, encrypted', JSON.parse(openText('snapshot', rep.id!, rr!.snapshot_enc as string)).some((l: { text: string }) => l.text.includes('evening')));
   } finally {
     await admin.from('sessions').delete().eq('id', session.id); // cascades matches, messages, check-ins
   }

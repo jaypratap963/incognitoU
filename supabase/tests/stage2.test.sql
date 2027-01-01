@@ -79,8 +79,9 @@ begin
   if res->>'state' <> 'open' then raise exception 'FAIL: one keep extended the chat %', res; end if;
   res := public.keep_going(m1, (u || lpad('6', 12, '0'))::uuid);
   if res->>'state' <> 'extended' then raise exception 'FAIL: both keeps did not extend %', res; end if;
-  select count(*) into n from public.matches where id = m1 and expires_at = created_at + interval '72 hours';
-  if n <> 1 then raise exception 'FAIL: extended expiry should be created_at + 72h'; end if;
+  select count(*) into n from public.matches where id = m1
+    and expires_at between now() + interval '6 days 23 hours' and now() + interval '7 days 1 minute';
+  if n <> 1 then raise exception 'FAIL: extended chat should last 7 days from agreement'; end if;
 
   -- reveal: one tap is pending; second inside the window reveals; a stale first tap does not
   res := public.tap_reveal(m1, (u || lpad('1', 12, '0'))::uuid, 120);

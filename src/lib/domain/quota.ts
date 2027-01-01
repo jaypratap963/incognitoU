@@ -8,6 +8,7 @@ export interface CheckinLite {
   checkedInAt: number; // epoch ms
   reputation: number; // 0..100, default 50
   recentSessions: number; // sessions attended in the last 7 days (excluding this one)
+  boostMinutes?: number; // queue-priority perk earned from rewards
 }
 
 /** ceil(girls * ratio), safe against float noise (5 * 1.2 must be 6, not 7). */
@@ -16,11 +17,11 @@ export function boysAdmittedMax(girlsCheckedIn: number, ratio: number): number {
 }
 
 /** Boys' queue priority: minutes waited + reputation bonus - recent-session penalty. Higher goes first. */
-export function boyPriority(c: Pick<CheckinLite, 'checkedInAt' | 'reputation' | 'recentSessions'>, now: number): number {
+export function boyPriority(c: Pick<CheckinLite, 'checkedInAt' | 'reputation' | 'recentSessions' | 'boostMinutes'>, now: number): number {
   const minutesWaited = Math.max(0, (now - c.checkedInAt) / 60_000);
   const reputationBonus = (c.reputation - 50) / 5; // rep 100 => +10 min, rep 0 => -10 min
   const recentSessionPenalty = 10 * Math.min(Math.max(c.recentSessions, 0), 3);
-  return minutesWaited + reputationBonus - recentSessionPenalty;
+  return minutesWaited + reputationBonus - recentSessionPenalty + (c.boostMinutes ?? 0);
 }
 
 export interface AdmissionResult {

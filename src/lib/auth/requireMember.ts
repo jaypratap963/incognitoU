@@ -13,13 +13,12 @@ export async function currentMember(): Promise<Member | null> {
   return { userId: user.id };
 }
 
-/** Admin API gate: signed in, listed in admins, MFA verified. */
+/** Admin API gate: signed in and listed in admins. */
 export async function currentAdmin(): Promise<{ userId: string } | null> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
   const { data: row } = await createAdminClient().from('admins').select('user_id').eq('user_id', user.id).maybeSingle();
   if (!row) return null;
-  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  return aal?.currentLevel === 'aal2' ? { userId: user.id } : null;
+  return { userId: user.id };
 }

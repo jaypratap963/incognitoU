@@ -1,9 +1,10 @@
 import './_env';
 import { serverEnv } from '../src/lib/config/env';
-import { hashEmail } from '../src/lib/crypto/emailHash';
+import { hashEmail, normalizeEmail } from '../src/lib/crypto/emailHash';
 import { createAdminClient } from '../src/lib/supabase/admin';
 import { createMember, findMember, type SeedProfile } from '../src/lib/auth/provision';
 
+export const SEED_PASSWORD = 'Seed-Pass-12345'; // dev only; the script refuses to run in production
 const SEEDS: { key: string; profile: SeedProfile }[] = [
   { key: 'f1', profile: { gender: 'f', intent: 'chat', interests: ['music', 'bollywood'] } },
   { key: 'f2', profile: { gender: 'f', intent: 'friends', interests: ['books', 'travel'] } },
@@ -28,10 +29,10 @@ async function main() {
       console.log(`  exists   ${email}`);
       continue;
     }
-    await createMember(admin, { emailHash, domain: env.AUTH_SYNTHETIC_DOMAIN, seed: s.profile });
+    await createMember(admin, { emailHash, email: normalizeEmail(email), domain: env.AUTH_SYNTHETIC_DOMAIN, password: SEED_PASSWORD, seed: s.profile });
     console.log(`  created  ${email}  (${s.profile.gender})`);
   }
-  console.log('\nSign in at /sign-in with any email above. In dev the code prints in the `npm run dev` terminal.');
+  console.log(`\nLog in at /login with any email above and password: ${SEED_PASSWORD}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

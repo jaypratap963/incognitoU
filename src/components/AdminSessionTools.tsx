@@ -25,7 +25,7 @@ export function AdminSessionTools() {
           <input id="mins" type="number" min={10} max={240} className="field w-32" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} />
         </div>
         <button className="btn-primary" disabled={busy} onClick={() => run({ action: 'open', minutes }, 'Session opened')}>Open session</button>
-        <button className="btn bg-iu-100 text-iu-800" disabled={busy} onClick={() => run({ action: 'round' }, 'Round ran')}>Run matching round now</button>
+        <button className="btn-secondary" disabled={busy} onClick={() => run({ action: 'round' }, 'Round ran')}>Run matching round now</button>
       </div>
       {msg && <p role="status" className="font-bold text-iu-800">{msg}</p>}
     </div>

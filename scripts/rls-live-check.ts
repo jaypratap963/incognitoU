@@ -49,7 +49,7 @@ async function main() {
       const u = await c.from('users').update({ intent: 'chat' }).eq('id', ids[other]!).select('id');
       check(`cannot update ${other}`, !u.error && u.data?.length === 0, JSON.stringify(u));
     }
-    for (const col of ['email_hash', 'gender', 'reputation', 'verified_girl']) {
+    for (const col of ['email_hash', 'gender', 'reputation', 'verified_girl', 'email_enc', 'referral_code', 'first_name', 'about', 'badges']) {
       const r = await c.from('users').select(col);
       check(`column ${col} is not selectable`, Boolean(r.error), JSON.stringify(r.data));
     }
@@ -57,7 +57,7 @@ async function main() {
       const r = await c.from('users').update({ [col]: col === 'gender' ? 'f' : col === 'status' ? 'active' : 100 }).eq('id', ids[k]!).select('id');
       check(`cannot update own ${col}`, Boolean(r.error), JSON.stringify(r));
     }
-    for (const t of ['admins', 'otp_challenges', 'rate_limits', 'session_checkins', 'matches', 'messages', 'blocks', 'reports', 'strikes', 'audit_log']) {
+    for (const t of ['admins', 'otp_challenges', 'rate_limits', 'session_checkins', 'matches', 'messages', 'blocks', 'reports', 'strikes', 'audit_log', 'filter_terms', 'reward_cards', 'reward_config', 'referrals', 'push_subscriptions', 'appeals', 'banned_hashes']) {
       const r = await c.from(t).select('*');
       check(`table ${t} is closed`, Boolean(r.error) || (r.data?.length ?? 0) === 0, JSON.stringify(r.data));
     }

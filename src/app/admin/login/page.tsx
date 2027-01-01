@@ -1,11 +1,7 @@
-import { SignInForm } from '@/components/SignInForm';
+import { AuthShell } from '@/components/AuthShell';
+import { AdminLoginPanel } from '@/components/AdminLoginPanel';
 
+export const metadata = { title: 'Admin log in', robots: { index: false, follow: false } };
 export default function AdminLogin() {
-  return (
-    <div className="mx-auto max-w-md space-y-6">
-      <h1 className="text-4xl font-black">Admin sign-in</h1>
-      <p className="font-semibold text-white/85">Step 1 of 2: email code. Step 2: authenticator app.</p>
-      <SignInForm purpose="admin" />
-    </div>
-  );
+  return <AuthShell title="Admin log in" subtitle="Team access only."><AdminLoginPanel /></AuthShell>;
 }

@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PROTECTED = ['/lobby', '/onboarding', '/chat', '/profile'];
+const PROTECTED = ['/home', '/lobby', '/onboarding', '/chat', '/chats', '/rewards', '/profile'];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -25,7 +25,7 @@ export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
   if (!user && PROTECTED.some((p) => path === p || path.startsWith(`${p}/`))) {
     const redirect = request.nextUrl.clone();
-    redirect.pathname = '/sign-in';
+    redirect.pathname = '/login';
     redirect.search = '';
     return NextResponse.redirect(redirect);
   }

@@ -14,6 +14,8 @@ export interface RoundCheckin {
   skippedStreak: number;
   recentSessions: number;
   hasActiveMatch: boolean;
+  trustedOnly?: boolean;
+  boostMinutes?: number;
 }
 
 export interface RoundInput {
@@ -59,6 +61,7 @@ export function planRound(input: RoundInput): RoundPlan {
       userId: c.userId, gender: c.gender, interests: c.interests, intent: c.intent,
       idleRounds: c.idleRounds, skippedStreak: c.skippedStreak,
       priority: c.gender === 'm' ? boyPriority(c, now) : 0,
+      trustedOnly: c.trustedOnly, reputation: c.reputation,
     }));
 
   const res = planMatching({

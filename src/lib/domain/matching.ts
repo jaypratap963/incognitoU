@@ -8,10 +8,13 @@ export interface PoolMember {
   idleRounds: number;
   skippedStreak: number;
   priority: number; // boys' queue priority (0 for others)
+  trustedOnly?: boolean; // girl chose trusted-only matching tonight
+  reputation?: number;
 }
 
 export const MAX_IDLE_ROUNDS = 3;
 export const SOFT_PROMPT_STREAK = 3;
+export const TRUSTED_MIN_REPUTATION = 60;
 
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
@@ -48,7 +51,11 @@ export function planMatching(input: MatchingInput): MatchingResult {
   const known = input.known ?? new Set<string>();
   const ok = (a: PoolMember, b: PoolMember) => {
     const k = pairKey(a.userId, b.userId);
-    return !input.blocked.has(k) && !input.history.has(k) && !known.has(k);
+    if (input.blocked.has(k) || input.history.has(k) || known.has(k)) return false;
+    // trusted-only: a girl who opted in is only paired with people who have built reputation
+    if (a.trustedOnly && (b.reputation ?? 50) < TRUSTED_MIN_REPUTATION) return false;
+    if (b.trustedOnly && (a.reputation ?? 50) < TRUSTED_MIN_REPUTATION) return false;
+    return true;
   };
 
   const paused = input.pool.filter((m) => m.gender !== 'm' && m.idleRounds >= MAX_IDLE_ROUNDS).map((m) => m.userId);

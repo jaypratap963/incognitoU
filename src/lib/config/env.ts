@@ -28,6 +28,10 @@ const serverSchema = z
     ROUND_SECONDS: z.coerce.number().int().min(5).max(300).default(60),
     REVEAL_WINDOW_SECONDS: z.coerce.number().int().min(10).max(900).default(120),
     CRON_SECRET: z.string().min(16).optional(),
+    PII_ENC_KEY: z.string().optional(),
+    VAPID_PRIVATE_KEY: z.string().optional(),
+    VAPID_SUBJECT: z.string().optional(),
+    APP_URL: z.string().url().optional(),
   })
   .superRefine((v, ctx) => {
     if (v.APP_ENV === 'production' && v.EMAIL_DRIVER === 'console') {
@@ -53,6 +57,7 @@ const publicSchema = z.object({
 
 let cached: ServerEnv | undefined;
 let cachedKey: Buffer | undefined;
+let cachedPii: Buffer | undefined;
 
 /** Parses server-only env lazily so `next build` works without secrets. */
 export function serverEnv(): ServerEnv {
@@ -81,4 +86,13 @@ export function messageKey(): Buffer {
   if (cachedKey) return cachedKey;
   cachedKey = parseMessageKey(serverEnv().MESSAGE_ENC_KEY);
   return cachedKey;
+}
+
+/** 32-byte AES key for emails, UPI IDs and report snapshots (separate from the message key). */
+export function piiKey(): Buffer {
+  if (cachedPii) return cachedPii;
+  const raw = serverEnv().PII_ENC_KEY;
+  if (!raw) throw new Error('PII_ENC_KEY is not set (run: npm run gen:secrets)');
+  cachedPii = parseMessageKey(raw);
+  return cachedPii;
 }

@@ -13,21 +13,27 @@
     "test:rls": "tsx scripts/rls-live-check.ts",
     "gen:secrets": "tsx scripts/gen-secrets.ts",
     "admin:hash": "tsx scripts/admin-hash.ts",
-    "test:e2e": "tsx scripts/e2e-chat-check.ts"
+    "test:e2e": "tsx scripts/e2e-chat-check.ts",
+    "gen:vapid": "tsx scripts/gen-vapid.ts"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/nunito": "^5.3.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.121.0",
+    "lucide-react": "^1.96.0",
     "next": "^15.5.31",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "web-push": "^4.0.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
     "autoprefixer": "^10.7.1",
     "dotenv": "^18.0.10",
     "postcss": "^8.5.35",

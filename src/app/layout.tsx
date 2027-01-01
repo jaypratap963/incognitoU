@@ -1,17 +1,18 @@
 import type { Metadata, Viewport } from 'next';
-import '@fontsource-variable/nunito';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/bricolage-grotesque';
 import './globals.css';
 import { SwRegister } from '@/components/SwRegister';
 
 export const metadata: Metadata = {
-  title: { default: 'incognitoU', template: '%s · incognitoU' },
-  description: 'Anonymous chats for verified college students.',
+  title: { default: 'incognitoU: anonymous chats for college students', template: '%s · incognitoU' },
+  description: 'Short anonymous text chats with verified students from your campus. Names stay hidden until you both agree.',
   applicationName: 'incognitoU',
-  appleWebApp: { capable: true, title: 'incognitoU', statusBarStyle: 'black-translucent' },
+  appleWebApp: { capable: true, title: 'incognitoU', statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#4c1d95',
+  themeColor: '#faf8ff',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
